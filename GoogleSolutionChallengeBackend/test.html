@@ -69,20 +69,8 @@
       </div>
 
       <div class="row">
-        <button id="btnSignup"><span class="step-label">1</span>Signup → Get OTP</button>
+        <button id="btnSignup"><span class="step-label">1</span>Signup → Get Token</button>
         <button id="btnLogin" class="success">Login to Existing Account</button>
-      </div>
-
-      <hr>
-
-      <!-- ===================== STEP 2: VERIFY OTP ===================== -->
-      <h4><span class="step-label">2</span>Verify OTP</h4>
-      <p style="font-size: 13px; color: #64748b; margin-top: -10px;">Check your email/sheets for the 6-digit OTP code. This step only verifies identity — no profile data needed here.</p>
-
-      <input type="text" id="authOtp" placeholder="OTP Code (e.g. 123456)">
-
-      <div class="row">
-        <button id="btnVerifyOtp" class="secondary"><span class="step-label" style="background:#475569;">2</span>Verify OTP → Get Token</button>
       </div>
     </div>
 
@@ -325,36 +313,9 @@
           });
 
           showOutput(data);
-          showSuccess(authSuccessMsg, "✅ Signup successful! Check your email or server console for the 6-digit OTP, then enter it in Step 2 below.");
-        } catch (error) {
-          showOutput({ error: error.message });
-          showError(authErrorMsg, error.message);
-        }
-      });
-
-      // ============================================================
-      // STEP 2: VERIFY OTP (auth only — no profile fields)
-      // ============================================================
-      document.getElementById("btnVerifyOtp").addEventListener("click", async () => {
-        try {
-          const email = document.getElementById("authEmail").value;
-          const otp = document.getElementById("authOtp").value;
-          if (!email || !otp) throw new Error("Email and OTP are required!");
-
-          hideMessages(authErrorMsg, authSuccessMsg);
-          showOutput({ status: "Sending request to POST /auth/verify-otp..." });
-
-          const data = await callApi("/auth/verify-otp", {
-            method: "POST",
-            body: JSON.stringify({ email, otp })
-          });
-
-          showOutput(data);
-
           if (data.token) {
             localStorage.setItem("token", data.token);
             if (data.user?.email) localStorage.setItem("userEmail", data.user.email);
-            // Store profileCompleted so we know which screen to show
             localStorage.setItem("profileCompleted", String(data.user?.profileCompleted ?? false));
             checkAuth();
           }

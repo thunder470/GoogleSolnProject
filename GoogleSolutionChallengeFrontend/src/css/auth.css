@@ -330,12 +330,38 @@
 /* Error */
 .auth-error {
   font-size: 12px;
-  color: #ef4444;
+  color: #dc2626;
   background: #fef2f2;
   border: 1px solid #fecaca;
   border-radius: 6px;
   padding: 8px 10px;
   text-align: center;
+}
+
+/* Password visibility toggle */
+.auth-pwd-toggle {
+  position: absolute;
+  right: 6px;
+  background: none;
+  border: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  cursor: pointer;
+}
+.auth-pwd-toggle:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+.auth-pwd-toggle svg {
+  position: static;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
 }
 
 /* Footer Link */

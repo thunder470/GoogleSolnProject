@@ -5,7 +5,16 @@ const { Schema } = mongoose;
 const allowedUrgency = ["low", "medium", "high"];
 const allowedStatus = ["open", "ongoing", "completed", "archived"];
 const allowedSourceType = ["web", "user", "ngo"];
-const allowedCategories = ["food", "education", "medical", "disaster", "general"];
+const allowedCategories = [
+  "food",
+  "education",
+  "medical",
+  "disaster",
+  "environment",
+  "shelter",
+  "water",
+  "general"
+];
 const WEB_EXPIRY_HOURS = 48;
 
 const opportunitySchema = new Schema(
@@ -27,6 +36,7 @@ const opportunitySchema = new Schema(
       required: true,
       enum: allowedCategories,
       trim: true,
+      lowercase: true,
       index: true
     },
     subCategory: {
@@ -38,6 +48,7 @@ const opportunitySchema = new Schema(
       type: String,
       enum: allowedUrgency,
       default: "medium",
+      lowercase: true,
       index: true
     },
     sourceType: {
@@ -221,6 +232,30 @@ const opportunitySchema = new Schema(
         ref: "User"
       }
     ],
+    completedBy: [
+      {
+        userId: {
+          type: Schema.Types.ObjectId,
+          ref: "User",
+          required: true
+        },
+        completedAt: {
+          type: Date,
+          default: Date.now
+        },
+        hoursContributed: {
+          type: Number,
+          min: 0,
+          default: 2
+        }
+      }
+    ],
+    savedBy: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: "User"
+      }
+    ],
     tags: {
       type: [String],
       default: []
@@ -246,6 +281,8 @@ opportunitySchema.index({ sourceType: 1, "sourceDetails.externalId": 1 });
 opportunitySchema.index({ "sourceDetails.url": 1 }, { sparse: true });
 opportunitySchema.index({ contentHash: 1 });
 opportunitySchema.index({ "location.address": 1 });
+opportunitySchema.index({ participants: 1 });
+opportunitySchema.index({ savedBy: 1 });
 
 opportunitySchema.pre("save", function preSave(next) {
   if (this.status === "completed") {
@@ -261,7 +298,7 @@ opportunitySchema.pre("save", function preSave(next) {
 
 opportunitySchema.pre("findOneAndUpdate", function preFindOneAndUpdate(next) {
   const update = this.getUpdate() || {};
-  const set = update.$set || {};
+  const set = update.$set ? { ...update.$set } : {};
 
   const status = set.status || update.status;
   const sourceType = set.sourceType || update.sourceType;
@@ -275,9 +312,14 @@ opportunitySchema.pre("findOneAndUpdate", function preFindOneAndUpdate(next) {
     set.expiresAt = new Date(Date.now() + WEB_EXPIRY_HOURS * 60 * 60 * 1000);
   }
 
-  update.$set = set;
-  this.setUpdate(update);
+  if (Object.keys(set).length > 0) {
+    update.$set = set;
+    this.setUpdate(update);
+  }
   next();
 });
+
+opportunitySchema.statics.ALLOWED_CATEGORIES = allowedCategories;
+opportunitySchema.statics.ALLOWED_URGENCY = allowedUrgency;
 
 module.exports = mongoose.model("Opportunity", opportunitySchema);

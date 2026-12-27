@@ -1,12 +1,18 @@
+const { lookupCityCoordinates } = require("./locationParser");
+
 const CATEGORY_KEYWORDS = {
-  food: ["food", "meal", "hunger", "ration", "feeding"],
-  education: ["education", "school", "student", "books", "teaching"],
-  medical: ["medical", "health", "hospital", "medicine", "blood", "clinic"],
-  disaster: ["flood", "earthquake", "cyclone", "disaster", "relief", "emergency"]
+  food: ["food", "meal", "hunger", "ration", "feeding", "kitchen", "pantry"],
+  education: ["education", "school", "student", "books", "teaching", "tutor", "literacy"],
+  medical: ["medical", "health", "hospital", "medicine", "blood", "clinic", "healthcare"],
+  disaster: ["flood", "earthquake", "cyclone", "disaster", "relief", "emergency", "rescue"],
+  shelter: ["shelter", "blanket", "homeless", "housing", "tent"],
+  water: ["water", "sanitation", "hygiene", "drinking"],
+  environment: ["environment", "cleanup", "tree", "recycling", "plantation", "climate"]
 };
 
-const URGENCY_KEYWORDS = ["urgent", "immediate", "asap", "critical", "emergency"];
+const URGENCY_KEYWORDS = ["urgent", "immediate", "asap", "critical", "emergency", "life-threatening"];
 const KNOWN_LOCATIONS = [
+  "New Delhi",
   "Delhi",
   "Mumbai",
   "Bengaluru",
@@ -22,11 +28,19 @@ const KNOWN_LOCATIONS = [
   "Kanpur",
   "Patna",
   "Bhopal",
+  "Indore",
+  "Nagpur",
+  "Chandigarh",
+  "Kochi",
+  "Noida",
+  "Gurugram",
+  "Guwahati",
+  "Varanasi",
   "India"
 ];
 
 function normalizeWhitespace(text = "") {
-  return text.replace(/\s+/g, " ").trim();
+  return String(text).replace(/\s+/g, " ").trim();
 }
 
 function isValidHttpUrl(url) {
@@ -41,13 +55,18 @@ function isValidHttpUrl(url) {
 function inferCategory(text = "") {
   const haystack = text.toLowerCase();
 
+  let best = { value: "general", detected: false };
+  let bestCount = 0;
+
   for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (keywords.some((keyword) => haystack.includes(keyword))) {
-      return { value: category, detected: true };
+    const count = keywords.reduce((acc, kw) => acc + (haystack.includes(kw) ? 1 : 0), 0);
+    if (count > bestCount) {
+      bestCount = count;
+      best = { value: category, detected: true };
     }
   }
 
-  return { value: "general", detected: false };
+  return best;
 }
 
 function inferUrgency(text = "") {
@@ -57,7 +76,7 @@ function inferUrgency(text = "") {
     return { value: "high", detected: true };
   }
 
-  if (haystack.includes("soon") || haystack.includes("priority")) {
+  if (haystack.includes("soon") || haystack.includes("priority") || haystack.includes("needed")) {
     return { value: "medium", detected: true };
   }
 
@@ -65,38 +84,46 @@ function inferUrgency(text = "") {
 }
 
 function extractPeopleAffected(text = "") {
-  const numberMatches = [...text.matchAll(/\b(\d{1,6})\+?\b/g)];
-  if (!numberMatches.length) return 0;
+  // Prefer explicit contextual counts like "150 people", "50+ families", "200 children"
+  const contextualPattern =
+    /\b(\d{1,6})\+?\s+(?:people|families|children|kids|students|patients|volunteers|residents|households|villagers|meals|beneficiaries|persons|individuals)\b/gi;
+  const matches = [...text.matchAll(contextualPattern)];
+  if (matches.length > 0) {
+    const values = matches
+      .map((m) => Number(m[1]))
+      .filter((v) => Number.isFinite(v) && v > 0 && v < 1000000);
+    if (values.length > 0) {
+      return Math.max(...values);
+    }
+  }
 
-  const values = numberMatches.map((match) => Number(match[1])).filter((value) => Number.isFinite(value));
-  if (!values.length) return 0;
+  // Fallback: ignore 10-digit phone numbers, zip codes, and calendar years (1900-2099)
+  const genericMatches = [...text.matchAll(/\b(\d{1,5})\+?\b/g)];
+  const safeValues = genericMatches
+    .map((m) => Number(m[1]))
+    .filter((v) => Number.isFinite(v) && v >= 5 && v <= 50000 && !(v >= 1990 && v <= 2035));
 
-  return Math.max(...values);
+  return safeValues.length > 0 ? Math.max(...safeValues) : 0;
 }
 
 function extractLocationText(title = "", snippet = "") {
   const combined = normalizeWhitespace(`${title} ${snippet}`);
 
-  const fullPhrasePatterns = [
-    /\b(?:in|at|near)\s+([^.;]+)/i,
-    /\b(?:located\s+in|location\s*[:\-]?)\s*([^.;]+)/i
-  ];
-
-  for (const pattern of fullPhrasePatterns) {
-    const match = combined.match(pattern);
-    if (match && match[1]) {
-      return normalizeWhitespace(match[1]);
-    }
-  }
-
+  // 1. Prefer recognized city/country names first so we don't capture half sentences
   for (const location of KNOWN_LOCATIONS) {
-    const regex = new RegExp(`\\b${location}\\b`, "i");
+    const regex = new RegExp(`\\b${location.replace(/\s+/g, "\\s+")}\\b`, "i");
     if (regex.test(combined)) {
       return location;
     }
   }
 
-  const phraseMatch = combined.match(/\b(?:in|at|near|from)\s+([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2})/);
+  const cityMatch = lookupCityCoordinates(combined);
+  if (cityMatch) return cityMatch.city;
+
+  // 2. Fall back to short capitalized place phrases after prepositions
+  const phraseMatch = combined.match(
+    /\b(?:in|at|near|from)\s+([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2})/
+  );
   if (phraseMatch && phraseMatch[1]) {
     return phraseMatch[1].trim();
   }
@@ -105,13 +132,13 @@ function extractLocationText(title = "", snippet = "") {
 }
 
 function extractPhone(text = "") {
-  const phoneMatch = text.match(/\b\d{10}\b/);
-  return phoneMatch ? phoneMatch[0] : null;
+  const phoneMatch = text.match(/(?:\+91[\s-]?)?\b[6-9]\d{9}\b|\b\d{10}\b/);
+  return phoneMatch ? phoneMatch[0].replace(/\s+/g, "") : null;
 }
 
 function extractEmail(text = "") {
   const emailMatch = text.match(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i);
-  return emailMatch ? emailMatch[0] : null;
+  return emailMatch ? emailMatch[0].toLowerCase() : null;
 }
 
 function computeConfidenceScore(parsed) {
@@ -120,7 +147,7 @@ function computeConfidenceScore(parsed) {
   if (parsed.title) score += 0.2;
   if (parsed.description && parsed.description.length >= 20) score += 0.2;
   if (parsed.url) score += 0.1;
-  if (parsed.category && parsed.category !== "food") score += 0.15;
+  if (parsed.category && parsed.category !== "general") score += 0.15;
   if (parsed.urgency === "high") score += 0.1;
   if (parsed.peopleAffected > 0) score += 0.15;
   if (parsed.locationText) score += 0.1;
@@ -175,7 +202,6 @@ function parseSearchResult(result) {
 
     parsed.address = parsed.locationText || "";
     parsed.rawAddressText = parsed.locationText || "";
-
     parsed.confidenceScore = computeConfidenceScore(parsed);
 
     return {
@@ -188,7 +214,7 @@ function parseSearchResult(result) {
     const fallbackUrl = normalizeWhitespace(result?.link || "");
 
     return {
-      valid: true,
+      valid: false,
       parsed: {
         title: fallbackTitle,
         description: fallbackDescription,
@@ -216,5 +242,10 @@ function parseSearchResult(result) {
 module.exports = {
   parseSearchResult,
   validateSearchResult,
-  isValidHttpUrl
+  isValidHttpUrl,
+  extractPeopleAffected,
+  extractLocationText,
+  inferCategory,
+  inferUrgency,
+  computeConfidenceScore
 };

@@ -10,7 +10,7 @@ const DEFAULT_CONCURRENCY = Math.max(1, Number(process.env.INGESTION_CONCURRENCY
 const MIN_QUALITY_SCORE = 2;
 const COMPLETION_PATTERN = /\b(completed|successfully\s+done)\b/i;
 
-const { parseLocation } = require("../utils/locationParser");
+const { parseLocation, hasValidCoordinates } = require("../utils/locationParser");
 const { detectCategory } = require("../utils/aiClassifier");
 
 function buildLocation(locationText) {
@@ -88,7 +88,11 @@ async function findExistingOpportunity(parsed, contentHash) {
 
   if (!parsed.title || !parsed.address) return null;
 
-  const titleTokens = normalizeForHash(parsed.title).split(" ").filter(Boolean).slice(0, 4);
+  const titleTokens = normalizeForHash(parsed.title)
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 4)
+    .map(escapeRegex);
   if (!titleTokens.length) return null;
 
   const titlePattern = titleTokens.join(".*");
@@ -244,12 +248,22 @@ async function processSingleResult(result) {
         email: parsed.contact?.email || existingOpportunity.contact?.email || null,
         sourceText: parsed.contact?.sourceText || parsed.description
       };
+      const existingLocation = existingOpportunity.location?.toObject
+        ? existingOpportunity.location.toObject()
+        : existingOpportunity.location || {};
+      const nextCoords = hasValidCoordinates(location.coordinates)
+        ? location.coordinates
+        : hasValidCoordinates(existingLocation.coordinates)
+          ? existingLocation.coordinates
+          : [0, 0];
+
       existingOpportunity.location = {
-        ...(existingOpportunity.location?.toObject ? existingOpportunity.location.toObject() : existingOpportunity.location),
+        ...existingLocation,
         type: "Point",
-        coordinates: [0, 0],
-        address: location.address,
-        rawText: location.rawText
+        coordinates: nextCoords,
+        address: location.address || existingLocation.address,
+        rawText: location.rawText || existingLocation.rawText,
+        city: location.city || existingLocation.city
       };
       existingOpportunity.impact = {
         ...(existingOpportunity.impact?.toObject ? existingOpportunity.impact.toObject() : existingOpportunity.impact),

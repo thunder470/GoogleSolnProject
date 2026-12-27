@@ -1,21 +1,43 @@
 /**
  * api.ts
  * Core fetch wrapper + session helpers.
- * Used by every page and API module.
  *
- * How the base URL is resolved:
- *   - LOCAL DEV:   VITE_API_URL is empty → uses "/api" → Vite proxy → localhost:3000
- *   - PRODUCTION:  VITE_API_URL = "https://smartaid-backend-5qnc.onrender.com/api" → direct fetch
+ * Base URL resolution:
+ *   - LOCAL DEV:   VITE_API_URL is empty -> "/api" (proxied by Vite to localhost:3000)
+ *   - PRODUCTION:  VITE_API_URL from .env.production
  */
 export const API_BASE: string =
   import.meta.env.VITE_API_URL || "/api";
 
-// ── Session helpers ────────────────────────────────────────────────────────
-
 export interface StoredUser {
+  id?: string;
+  name?: string;
   email: string;
   isProfileComplete: boolean;
   profileCompleted?: boolean;
+}
+
+export class ApiClientError extends Error {
+  status: number;
+  isAuthError: boolean;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.isAuthError = status === 401;
+  }
+}
+
+export function isAuthFailure(err: unknown): boolean {
+  if (err instanceof ApiClientError) return err.isAuthError;
+  if (err instanceof Error) {
+    return (
+      err.message.startsWith("AUTH_ERROR:") ||
+      /invalid token|token expired|no token provided/i.test(err.message)
+    );
+  }
+  return false;
 }
 
 export function getToken(): string | null {
@@ -44,14 +66,6 @@ export function clearSession(): void {
   localStorage.removeItem("user");
 }
 
-// ── Core fetch wrapper ─────────────────────────────────────────────────────
-
-/**
- * apiFetch<T>(path, options?)
- * - Injects Content-Type: application/json
- * - Injects Authorization: Bearer <token> when logged in
- * - Unwraps backend `{ error }` and throws as Error
- */
 export async function apiFetch<T = unknown>(
   path: string,
   options: RequestInit = {}
@@ -72,29 +86,28 @@ export async function apiFetch<T = unknown>(
     headers,
   });
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   let data: Record<string, unknown>;
   try {
-    data = await response.json();
+    data = (await response.json()) as Record<string, unknown>;
   } catch {
-    throw new Error(
-      `Server returned a non-JSON response (HTTP ${response.status})`
+    throw new ApiClientError(
+      `Server returned a non-JSON response (HTTP ${response.status})`,
+      response.status
     );
   }
 
   if (!response.ok) {
-    // Backend always returns { error: "..." } on failure
     const msg =
-      (data.error as string) ||
-      (data.message as string) ||
+      (typeof data.error === "string" && data.error) ||
+      (typeof data.message === "string" && data.message) ||
       `Request failed with status ${response.status}`;
 
-    // Tag auth-related failures so callers can redirect to login reliably
-    if (response.status === 401 || response.status === 404) {
-      throw new Error(`AUTH_ERROR: ${msg}`);
-    }
-
-    throw new Error(msg);
+    throw new ApiClientError(msg, response.status);
   }
 
-  return data as T;
+  return data as unknown as T;
 }

@@ -1,6 +1,8 @@
 const Submission = require("../models/Submission");
 const Opportunity = require("../models/Opportunity");
 const ApiError = require("../utils/ApiError");
+const { parseLocation } = require("../utils/locationParser");
+const { detectCategory } = require("../utils/aiClassifier");
 
 function detectSourceType(submissionType, parsedData) {
   if (parsedData && parsedData.sourceType) return parsedData.sourceType;
@@ -10,14 +12,23 @@ function detectSourceType(submissionType, parsedData) {
 
 function normalizeOpportunityData(submission) {
   const source = submission.parsedData || submission.rawData || {};
-
-  const coordinates = source.location?.coordinates || source.coordinates || [77.5946, 12.9716];
-  const [lng, lat] = coordinates;
+  const description = source.description || source.details || "No description available";
+  const parsedLoc = parseLocation(
+    source.location?.address || description,
+    source.location?.coordinates || source.coordinates
+  );
+  const rawCategory = String(source.category || "").trim().toLowerCase();
+  const allowedCategories = Opportunity.ALLOWED_CATEGORIES || [
+    "food", "education", "medical", "disaster", "environment", "shelter", "water", "general"
+  ];
+  const category = allowedCategories.includes(rawCategory)
+    ? rawCategory
+    : detectCategory(description);
 
   return {
     title: source.title || source.name || "Untitled Opportunity",
-    description: source.description || source.details || "No description available",
-    category: source.category || "general",
+    description,
+    category,
     subCategory: source.subCategory || source.subcategory,
     urgency: source.urgency || "medium",
     sourceType: detectSourceType(submission.type, source),
@@ -28,9 +39,9 @@ function normalizeOpportunityData(submission) {
     },
     location: {
       type: "Point",
-      coordinates: [Number(lng), Number(lat)],
-      address: source.location?.address,
-      city: source.location?.city,
+      coordinates: parsedLoc.coordinates,
+      address: source.location?.address || parsedLoc.address,
+      city: source.location?.city || parsedLoc.city,
       state: source.location?.state,
       country: source.location?.country,
       pincode: source.location?.pincode

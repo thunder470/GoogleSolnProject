@@ -1,61 +1,89 @@
 const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const ApiError = require("../utils/ApiError");
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_PASSWORD_LENGTH = 6;
+const SALT_ROUNDS = 12;
+
+function normalizeEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
 
 function buildAuthUser(user) {
+  const isComplete = Boolean(user.isProfileComplete ?? user.profileCompleted);
   return {
+    id: String(user._id),
+    name: user.name || user.email.split("@")[0],
     email: user.email,
-    isProfileComplete: Boolean(user.isProfileComplete ?? user.profileCompleted),
-    profileCompleted: Boolean(user.profileCompleted ?? user.isProfileComplete)
+    isProfileComplete: isComplete,
+    profileCompleted: isComplete
   };
 }
 
-async function signup(email, password) {
-  const existing = await User.findOne({ email });
-  if (existing) {
-    throw new Error("User already exists, please login");
+function signToken(user) {
+  return jwt.sign(
+    { userId: user._id, email: user.email },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+}
+
+async function signup(email, password, name) {
+  const normalizedEmail = normalizeEmail(email);
+
+  if (!normalizedEmail || !EMAIL_REGEX.test(normalizedEmail)) {
+    throw new ApiError(400, "Please provide a valid email address");
+  }
+  if (!password || String(password).length < MIN_PASSWORD_LENGTH) {
+    throw new ApiError(400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters long`);
   }
 
-  const salt = await bcrypt.genSalt(10);
-  const hashedPassword = await bcrypt.hash(password, salt);
+  const existing = await User.findOne({ email: normalizedEmail });
+  if (existing) {
+    throw new ApiError(409, "An account with this email already exists. Please sign in.");
+  }
+
+  const hashedPassword = await bcrypt.hash(String(password), SALT_ROUNDS);
+  const displayName = String(name || "").trim() || undefined;
 
   const user = await User.create({
-    email,
+    name: displayName,
+    email: normalizedEmail,
     password: hashedPassword,
     isVerified: true,
     isProfileComplete: false,
     profileCompleted: false
   });
 
-  const token = jwt.sign(
-    { userId: user._id, email: user.email },
-    process.env.JWT_SECRET,
-    { expiresIn: "7d" }
-  );
-
   return {
-    token,
+    token: signToken(user),
     user: buildAuthUser(user)
   };
 }
 
 async function login(email, password) {
-  const user = await User.findOne({ email });
-  if (!user) throw new Error("Invalid email or password");
+  const normalizedEmail = normalizeEmail(email);
 
-  const match = await bcrypt.compare(password, user.password);
-  if (!match) throw new Error("Invalid email or password");
+  if (!normalizedEmail || !password) {
+    throw new ApiError(400, "Email and password are required");
+  }
 
-  const token = jwt.sign(
-    { userId: user._id, email: user.email },
-    process.env.JWT_SECRET,
-    { expiresIn: "7d" }
-  );
+  const user = await User.findOne({ email: normalizedEmail });
+  if (!user) {
+    throw new ApiError(401, "Invalid email or password");
+  }
+
+  const match = await bcrypt.compare(String(password), user.password);
+  if (!match) {
+    throw new ApiError(401, "Invalid email or password");
+  }
 
   return {
-    token,
+    token: signToken(user),
     user: buildAuthUser(user)
   };
 }
 
-module.exports = { signup, login };
+module.exports = { signup, login, normalizeEmail, buildAuthUser };

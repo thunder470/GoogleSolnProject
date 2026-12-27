@@ -10,6 +10,15 @@ const listOpportunities = asyncHandler(async (req, res) => {
   });
 });
 
+const getOpportunityById = asyncHandler(async (req, res) => {
+  const opportunity = await opportunityService.getOpportunityById(req.params.id);
+
+  res.status(200).json({
+    success: true,
+    opportunity
+  });
+});
+
 const getNearbyOpportunities = asyncHandler(async (req, res) => {
   const items = await opportunityService.getNearbyOpportunities(req.query);
 
@@ -20,7 +29,62 @@ const getNearbyOpportunities = asyncHandler(async (req, res) => {
   });
 });
 
+const getMyTasks = asyncHandler(async (req, res) => {
+  const tasks = await opportunityService.getMyTasks(req.user._id);
+
+  res.status(200).json({
+    success: true,
+    ...tasks
+  });
+});
+
+const joinOpportunity = asyncHandler(async (req, res) => {
+  const result = await opportunityService.joinOpportunity(req.params.id, req.user._id);
+
+  res.status(200).json({
+    success: true,
+    ...result
+  });
+});
+
+const leaveOpportunity = asyncHandler(async (req, res) => {
+  const result = await opportunityService.leaveOpportunity(req.params.id, req.user._id);
+
+  res.status(200).json({
+    success: true,
+    ...result
+  });
+});
+
+const completeOpportunity = asyncHandler(async (req, res) => {
+  const result = await opportunityService.completeOpportunity(
+    req.params.id,
+    req.user._id,
+    req.body || {}
+  );
+
+  res.status(200).json({
+    success: true,
+    ...result
+  });
+});
+
+const toggleSaveOpportunity = asyncHandler(async (req, res) => {
+  const result = await opportunityService.toggleSaveOpportunity(req.params.id, req.user._id);
+
+  res.status(200).json({
+    success: true,
+    ...result
+  });
+});
+
 module.exports = {
   listOpportunities,
-  getNearbyOpportunities
+  getOpportunityById,
+  getNearbyOpportunities,
+  getMyTasks,
+  joinOpportunity,
+  leaveOpportunity,
+  completeOpportunity,
+  toggleSaveOpportunity
 };

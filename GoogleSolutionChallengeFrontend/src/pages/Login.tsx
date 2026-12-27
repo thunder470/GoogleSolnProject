@@ -1,27 +1,49 @@
-/**
- * Login.tsx
- * POST /api/auth/login → stores token → routes based on isProfileComplete
- * UI: pixel-perfect Smart Aid design (two-column auth layout)
- */
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { login } from "../api/auth";
 import { navigate, redirectAfterAuth } from "../navigation";
 import "../css/auth.css";
 
+const EyeIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+const EyeOffIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+    <line x1="1" y1="1" x2="23" y2="23" />
+  </svg>
+);
+
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
+
     setLoading(true);
     try {
-      const data = await login(email, password);
-      redirectAfterAuth(data.user.isProfileComplete);
+      const data = await login(trimmedEmail, password);
+      redirectAfterAuth(data.user.isProfileComplete ?? data.user.profileCompleted ?? true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {
@@ -31,13 +53,9 @@ export default function LoginPage() {
 
   return (
     <div className="auth-root">
-      {/* ── LEFT PANEL ─────────────────────────────────────────── */}
-      <aside className="auth-left">
-        {/* Illustration cards */}
+      <aside className="auth-left" aria-hidden="true">
         <div className="auth-illustration">
-          {/* Progress card */}
           <div className="ill-card ill-progress-card">
-            {/* Row 1 — volunteer icon */}
             <div className="ill-progress-row">
               <div className="ill-icon-badge blue">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -54,7 +72,6 @@ export default function LoginPage() {
                 </div>
               </div>
             </div>
-            {/* Row 2 — heart icon */}
             <div className="ill-progress-row">
               <div className="ill-icon-badge green">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -70,10 +87,8 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* Location card */}
           <div className="ill-card ill-location-card">
             <div className="ill-location-header">
-              {/* Pin icon */}
               <svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" />
                 <circle cx="12" cy="10" r="3" />
@@ -91,7 +106,6 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Tagline */}
         <div className="auth-tagline">
           <h2>Making Impact Together</h2>
           <p>
@@ -101,75 +115,88 @@ export default function LoginPage() {
         </div>
       </aside>
 
-      {/* ── RIGHT PANEL ────────────────────────────────────────── */}
       <main className="auth-right">
         <div className="auth-form-container">
-          {/* Logo */}
           <div className="auth-logo">
             <div className="auth-logo-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </svg>
             </div>
             <span className="auth-logo-text">Smart Aid</span>
           </div>
 
-          {/* Heading */}
           <div className="auth-heading-block">
             <h1>Welcome back</h1>
             <p>Sign in to continue your impact</p>
           </div>
 
-          {/* Form */}
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
-            {/* Email */}
             <div className="auth-field">
               <label htmlFor="login-email">Email address</label>
               <div className="auth-input-wrap">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect x="2" y="4" width="20" height="16" rx="2" />
                   <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
                 </svg>
                 <input
                   id="login-email"
+                  name="email"
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder="you@example.org"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (error) setError("");
+                  }}
                   required
                   autoComplete="email"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                 />
               </div>
             </div>
 
-            {/* Password */}
             <div className="auth-field">
               <label htmlFor="login-password">Password</label>
               <div className="auth-input-wrap">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
                 <input
                   id="login-password"
-                  type="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
                   placeholder="Enter your password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError("");
+                  }}
                   required
                   autoComplete="current-password"
+                  style={{ paddingRight: "40px" }}
                 />
+                <button
+                  type="button"
+                  className="auth-pwd-toggle"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                </button>
               </div>
             </div>
 
-            {/* Error */}
             {error && (
               <p id="login-error" className="auth-error" role="alert">
                 {error}
               </p>
             )}
 
-            {/* Submit */}
             <button
               id="btn-login"
               type="submit"
@@ -180,7 +207,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Footer */}
           <p className="auth-footer-link">
             Don&apos;t have an account?{" "}
             <button type="button" onClick={() => navigate("signup")}>

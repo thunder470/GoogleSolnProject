@@ -576,3 +576,20 @@
   box-shadow: 0 4px 12px rgba(20, 184, 166, 0.4);
   cursor: pointer;
 }
+
+@media (max-width: 960px) {
+  .td-content {
+    flex-direction: column;
+    padding: 0 20px;
+  }
+  .td-right-col {
+    width: 100%;
+  }
+  .td-header,
+  .td-hero {
+    padding-inline: 20px;
+  }
+  .td-title {
+    font-size: 24px;
+  }
+}

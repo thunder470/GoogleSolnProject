@@ -1,18 +1,26 @@
 /**
  * navigation.ts
- * Pure navigation helpers — no React components.
- * Kept separate so router.tsx can satisfy react-refresh/only-export-components.
+ * Pure hash navigation helpers (supports optional query parameters like task-detail?id=...).
  */
 
 import { getToken } from "./api/api";
-
-// ── Navigate ───────────────────────────────────────────────────────────────
 
 export function navigate(hash: string): void {
   window.location.hash = hash;
 }
 
-// ── Auth guard ─────────────────────────────────────────────────────────────
+export function getRouteName(): string {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  const [name] = raw.split("?");
+  return name || "login";
+}
+
+export function getRouteParams(): URLSearchParams {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  const queryIndex = raw.indexOf("?");
+  if (queryIndex === -1) return new URLSearchParams();
+  return new URLSearchParams(raw.slice(queryIndex + 1));
+}
 
 export function requireAuth(): boolean {
   if (!getToken()) {
@@ -22,14 +30,6 @@ export function requireAuth(): boolean {
   return true;
 }
 
-// ── Post-auth routing decision ─────────────────────────────────────────────
-
-/**
- * redirectAfterAuth(isProfileComplete)
- * Called after login or signup to decide the next page:
- *   false → #profile-setup
- *   true  → #dashboard
- */
 export function redirectAfterAuth(isProfileComplete: boolean): void {
   if (!isProfileComplete) {
     navigate("profile-setup");

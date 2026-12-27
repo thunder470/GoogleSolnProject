@@ -1,22 +1,12 @@
 /**
  * router.tsx
- * Minimal hash-based SPA router.
- *
- * Routes:
- *   #login         → <LoginPage>
- *   #signup        → <SignupPage>
- *   #profile-setup → <ProfileSetupPage>
- *   #dashboard     → <DashboardPage>  (protected)
- *   (default)      → <LoginPage>
- *
- * Navigation helpers live in navigation.ts (separate file required by
- * react-refresh/only-export-components — this file must export only components).
+ * Minimal hash-based SPA router with query-param support and auth gating.
  */
 
 import type { ComponentType } from "react";
 import { useState, useEffect } from "react";
 import { getToken, getUser } from "./api/api";
-import { redirectAfterAuth } from "./navigation";
+import { getRouteName, redirectAfterAuth } from "./navigation";
 
 import LoginPage from "./pages/Login";
 import SignupPage from "./pages/Signup";
@@ -27,9 +17,6 @@ import TaskDetailPage from "./pages/TaskDetail";
 import ProfilePage from "./pages/Profile";
 import ReportPage from "./pages/Report";
 import ProfileEditPage from "./pages/ProfileEdit";
-
-// ── Route map ──────────────────────────────────────────────────────────────
-// Explicit object makes every import visibly used — no language-server false positives.
 
 const ROUTES: Record<string, ComponentType> = {
   login: LoginPage,
@@ -43,30 +30,51 @@ const ROUTES: Record<string, ComponentType> = {
   "profile-edit": ProfileEditPage,
 };
 
-// ── Route parsing ──────────────────────────────────────────────────────────
+const ROUTE_TITLES: Record<string, string> = {
+  login: "Sign In",
+  signup: "Create Account",
+  "profile-setup": "Profile Setup",
+  dashboard: "Dashboard",
+  tasks: "Discover Tasks",
+  "task-detail": "Task Details",
+  profile: "Your Impact",
+  report: "Report Crisis",
+  "profile-edit": "Edit Profile",
+};
 
-function getRoute(): string {
-  return window.location.hash.replace(/^#\/?/, "") || "login";
-}
-
-// ── Router ─────────────────────────────────────────────────────────────────
+const PROTECTED_ROUTES = new Set([
+  "profile-setup",
+  "dashboard",
+  "tasks",
+  "task-detail",
+  "profile",
+  "report",
+  "profile-edit",
+]);
 
 export default function Router() {
-  const [route, setRoute] = useState<string>(getRoute);
+  const [route, setRoute] = useState<string>(getRouteName);
 
-  // Listen for hash changes (browser back/forward + navigate() calls)
   useEffect(() => {
-    const onHashChange = () => setRoute(getRoute());
+    const onHashChange = () => setRoute(getRouteName());
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  // Guard: logged-in user landing on login/signup → send to app
   useEffect(() => {
+    const title = ROUTE_TITLES[route] || "Smart Aid";
+    document.title = `${title} — Smart Aid`;
+
     const token = getToken();
     const user = getUser();
+
     if (token && (route === "login" || route === "signup")) {
       redirectAfterAuth(user?.isProfileComplete ?? user?.profileCompleted ?? true);
+      return;
+    }
+
+    if (!token && PROTECTED_ROUTES.has(route)) {
+      window.location.hash = "login";
     }
   }, [route]);
 
